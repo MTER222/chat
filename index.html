@@ -1,54 +1,62 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Переход в чат</title>
-  <style>
-    body{font-family:system-ui,Segoe UI,Arial;max-width:720px;margin:40px auto;padding:0 16px}
-    code{background:#f3f3f3;padding:2px 6px;border-radius:6px}
-    .muted{opacity:.7}
-    a{word-break:break-all}
-  </style>
-</head>
-<body>
-  <h2>Переход в чат…</h2>
-  <p class="muted" id="status">Получаю актуальную ссылку…</p>
-  <p>Текущая ссылка: <a id="link" href="#" target="_blank" rel="noreferrer">—</a></p>
-  <p class="muted">Если не перекинуло автоматически — нажми на ссылку выше.</p>
+<script>
+  // ТВОЙ GIST ID
+  const GIST_ID = "7ddb1100a2819dc83f633f49bdafe210";
+  // ИМЯ ФАЙЛА В GIST (проверь, что именно так называется)
+  const FILE_NAME = "link.json";
 
-  <script>
-    // ВСТАВЬ СЮДА RAW-ССЫЛКУ НА link.json ИЗ GIST (см. ниже)
-    const JSON_URL = "https://gist.githubusercontent.com/MTER222/7ddb1100a2819dc83f633f49bdafe210/raw/39e76efedf95868863ab03f6dde0fb64c8b41cfc/link.json";
+  const statusEl = document.getElementById("status");
+  const linkEl = document.getElementById("link");
 
-    const statusEl = document.getElementById("status");
-    const linkEl = document.getElementById("link");
+  function setLink(url) {
+    linkEl.textContent = url || "—";
+    linkEl.href = url || "#";
+  }
 
-    async function main() {
-      try {
-        const res = await fetch(JSON_URL, { cache: "no-store" });
-        if (!res.ok) throw new Error("Не удалось загрузить JSON");
-        const data = await res.json();
+  async function fetchJson(url) {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке: ${url}`);
+    return res.json();
+  }
 
-        const url = (data && data.url) ? String(data.url) : "";
-        if (!url.startsWith("https://") || !url.includes("trycloudflare.com")) {
-          statusEl.textContent = "Ссылка ещё не установлена. Попробуй позже.";
-          linkEl.textContent = "—";
-          linkEl.href = "#";
-          return;
-        }
+  async function main() {
+    try {
+      statusEl.textContent = "Получаю данные Gist…";
 
-        linkEl.textContent = url;
-        linkEl.href = url;
-        statusEl.textContent = "Нашёл новую ссылку. Перенаправляю…";
+      // 1) Берём метаданные гиста через GitHub API (не нужен username)
+      const gistApiUrl = `https://api.github.com/gists/${GIST_ID}`;
+      const gist = await fetchJson(gistApiUrl);
 
-        // автопереход
-        location.replace(url);
-      } catch (e) {
-        statusEl.textContent = "Ошибка: " + e.message;
+      if (!gist.files || !gist.files[FILE_NAME]) {
+        throw new Error(`В Gist нет файла "${FILE_NAME}". Проверь имя файла.`);
       }
+
+      // 2) Из метаданных берём raw_url конкретного файла
+      const rawUrl = gist.files[FILE_NAME].raw_url;
+      if (!rawUrl) throw new Error("Не найден raw_url у файла в Gist.");
+
+      statusEl.textContent = "Загружаю актуальную ссылку…";
+
+      // 3) Качаем сам link.json
+      const data = await fetchJson(rawUrl);
+
+      const url = data?.url ? String(data.url) : "";
+      if (!url.startsWith("https://") || !url.includes("trycloudflare.com")) {
+        statusEl.textContent = "Ссылка ещё не установлена. Запусти start-chat.bat и обнови страницу.";
+        setLink("");
+        return;
+      }
+
+      setLink(url);
+      statusEl.textContent = "Нашёл новую ссылку. Перенаправляю…";
+
+      // автопереход
+      location.replace(url);
+
+    } catch (e) {
+      statusEl.textContent = "Ошибка: " + e.message;
+      setLink("");
     }
-    main();
-  </script>
-</body>
-</html>
+  }
+
+  main();
+</script>
