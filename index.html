@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Переход в чат</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Arial;max-width:720px;margin:40px auto;padding:0 16px}
+    code{background:#f3f3f3;padding:2px 6px;border-radius:6px}
+    .muted{opacity:.7}
+    a{word-break:break-all}
+  </style>
+</head>
+<body>
+  <h2>Переход в чат…</h2>
+  <p class="muted" id="status">Получаю актуальную ссылку…</p>
+  <p>Текущая ссылка: <a id="link" href="#" target="_blank" rel="noreferrer">—</a></p>
+  <p class="muted">Если не перекинуло автоматически — нажми на ссылку выше.</p>
+
+  <script>
+    // ВСТАВЬ СЮДА RAW-ССЫЛКУ НА link.json ИЗ GIST (см. ниже)
+    const JSON_URL = "PASTE_GIST_RAW_URL_HERE";
+
+    const statusEl = document.getElementById("status");
+    const linkEl = document.getElementById("link");
+
+    async function main() {
+      try {
+        const res = await fetch(JSON_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("Не удалось загрузить JSON");
+        const data = await res.json();
+
+        const url = (data && data.url) ? String(data.url) : "";
+        if (!url.startsWith("https://") || !url.includes("trycloudflare.com")) {
+          statusEl.textContent = "Ссылка ещё не установлена. Попробуй позже.";
+          linkEl.textContent = "—";
+          linkEl.href = "#";
+          return;
+        }
+
+        linkEl.textContent = url;
+        linkEl.href = url;
+        statusEl.textContent = "Нашёл новую ссылку. Перенаправляю…";
+
+        // автопереход
+        location.replace(url);
+      } catch (e) {
+        statusEl.textContent = "Ошибка: " + e.message;
+      }
+    }
+    main();
+  </script>
+</body>
+</html>
