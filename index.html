@@ -1,62 +1,187 @@
-<script>
-  // ТВОЙ GIST ID
-  const GIST_ID = "7ddb1100a2819dc83f633f49bdafe210";
-  // ИМЯ ФАЙЛА В GIST (проверь, что именно так называется)
-  const FILE_NAME = "link.json";
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Переход в чат</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <style>
+    :root { color-scheme: light dark; }
+    body{
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      max-width: 780px;
+      margin: 40px auto;
+      padding: 0 16px;
+      line-height: 1.35;
+    }
+    h1{ font-size: 22px; margin: 0 0 12px; }
+    .card{
+      border: 1px solid rgba(128,128,128,.25);
+      border-radius: 14px;
+      padding: 16px;
+      background: rgba(128,128,128,.06);
+    }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+    .muted{ opacity:.75; }
+    code{
+      background: rgba(128,128,128,.15);
+      padding: 2px 6px;
+      border-radius: 8px;
+    }
+    a{ word-break: break-all; }
+    button{
+      border: 1px solid rgba(128,128,128,.35);
+      background: transparent;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font: inherit;
+    }
+    button:hover{ background: rgba(128,128,128,.10); }
+    .ok{ color: #14a44d; }
+    .err{ color: #dc3545; }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <h1>Переход в чат…</h1>
 
-  const statusEl = document.getElementById("status");
-  const linkEl = document.getElementById("link");
+  <div class="card">
+    <p id="status" class="muted">Загружаю актуальную ссылку…</p>
 
-  function setLink(url) {
-    linkEl.textContent = url || "—";
-    linkEl.href = url || "#";
-  }
+    <p class="muted" style="margin:12px 0 6px;">Текущая ссылка:</p>
+    <p style="margin:0;">
+      <a id="link" href="#" target="_blank" rel="noreferrer">—</a>
+    </p>
 
-  async function fetchJson(url) {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке: ${url}`);
-    return res.json();
-  }
+    <p class="muted" id="updated" style="margin:10px 0 0;"></p>
 
-  async function main() {
-    try {
-      statusEl.textContent = "Получаю данные Gist…";
+    <div class="row">
+      <button id="openBtn" type="button" disabled>Открыть чат</button>
+      <button id="refreshBtn" type="button">Обновить</button>
+    </div>
 
-      // 1) Берём метаданные гиста через GitHub API (не нужен username)
-      const gistApiUrl = `https://api.github.com/gists/${GIST_ID}`;
-      const gist = await fetchJson(gistApiUrl);
+    <details style="margin-top:12px;">
+      <summary class="muted">Диагностика</summary>
+      <div class="mono muted" style="margin-top:10px;">
+        <div>GIST_ID: <code id="gistIdBox"></code></div>
+        <div>FILE: <code id="fileBox"></code></div>
+        <div>Gist API: <code id="apiBox"></code></div>
+        <div>Raw URL: <code id="rawBox"></code></div>
+      </div>
+    </details>
+  </div>
 
-      if (!gist.files || !gist.files[FILE_NAME]) {
-        throw new Error(`В Gist нет файла "${FILE_NAME}". Проверь имя файла.`);
-      }
+  <script>
+    // ====== НАСТРОЙКИ ПОД ТЕБЯ ======
+    const GIST_ID = "7ddb1100a2819dc83f633f49bdafe210";
+    const FILE_NAME = "link.json";
+    const AUTO_REDIRECT_DELAY_MS = 1200; // задержка перед редиректом (чтобы успело отрисоваться)
+    // =================================
 
-      // 2) Из метаданных берём raw_url конкретного файла
-      const rawUrl = gist.files[FILE_NAME].raw_url;
-      if (!rawUrl) throw new Error("Не найден raw_url у файла в Gist.");
+    const statusEl  = document.getElementById("status");
+    const linkEl    = document.getElementById("link");
+    const updatedEl = document.getElementById("updated");
 
-      statusEl.textContent = "Загружаю актуальную ссылку…";
+    const openBtn   = document.getElementById("openBtn");
+    const refreshBtn= document.getElementById("refreshBtn");
 
-      // 3) Качаем сам link.json
-      const data = await fetchJson(rawUrl);
+    const gistIdBox = document.getElementById("gistIdBox");
+    const fileBox   = document.getElementById("fileBox");
+    const apiBox    = document.getElementById("apiBox");
+    const rawBox    = document.getElementById("rawBox");
 
-      const url = data?.url ? String(data.url) : "";
-      if (!url.startsWith("https://") || !url.includes("trycloudflare.com")) {
-        statusEl.textContent = "Ссылка ещё не установлена. Запусти start-chat.bat и обнови страницу.";
-        setLink("");
+    gistIdBox.textContent = GIST_ID;
+    fileBox.textContent = FILE_NAME;
+
+    function setLink(url) {
+      if (!url) {
+        linkEl.textContent = "—";
+        linkEl.href = "#";
+        openBtn.disabled = true;
         return;
       }
-
-      setLink(url);
-      statusEl.textContent = "Нашёл новую ссылку. Перенаправляю…";
-
-      // автопереход
-      location.replace(url);
-
-    } catch (e) {
-      statusEl.textContent = "Ошибка: " + e.message;
-      setLink("");
+      linkEl.textContent = url;
+      linkEl.href = url;
+      openBtn.disabled = false;
     }
-  }
 
-  main();
-</script>
+    async function fetchJson(url) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status} при загрузке: ${url}`);
+      return res.json();
+    }
+
+    function isValidTryCloudflare(url) {
+      if (!url || typeof url !== "string") return false;
+      if (!url.startsWith("https://")) return false;
+      return url.includes("trycloudflare.com");
+    }
+
+    async function load() {
+      try {
+        setLink("");
+        updatedEl.textContent = "";
+
+        statusEl.className = "muted";
+        statusEl.textContent = "Получаю данные Gist…";
+
+        const gistApiUrl = `https://api.github.com/gists/${encodeURIComponent(GIST_ID)}`;
+        apiBox.textContent = gistApiUrl;
+
+        const gist = await fetchJson(gistApiUrl);
+
+        if (!gist.files || !gist.files[FILE_NAME]) {
+          const names = gist.files ? Object.keys(gist.files).join(", ") : "(нет файлов)";
+          throw new Error(`В Gist нет файла "${FILE_NAME}". Есть: ${names}`);
+        }
+
+        const rawUrl = gist.files[FILE_NAME].raw_url;
+        rawBox.textContent = rawUrl || "(пусто)";
+        if (!rawUrl) throw new Error("Не найден raw_url у файла в Gist.");
+
+        statusEl.textContent = "Загружаю актуальную ссылку…";
+        const data = await fetchJson(rawUrl);
+
+        const url = data && data.url ? String(data.url) : "";
+        const updatedAt = data && data.updatedAt ? String(data.updatedAt) : "";
+
+        if (!isValidTryCloudflare(url)) {
+          statusEl.className = "muted";
+          statusEl.textContent = "Ссылка ещё не установлена. Запусти start-chat.bat, затем нажми «Обновить».";
+          setLink("");
+          if (updatedAt) updatedEl.textContent = `Последнее обновление: ${updatedAt}`;
+          return;
+        }
+
+        setLink(url);
+
+        statusEl.className = "ok";
+        statusEl.textContent = "Нашёл новую ссылку. Перенаправляю…";
+
+        if (updatedAt) updatedEl.textContent = `Последнее обновление: ${updatedAt}`;
+
+        // авто-редирект
+        setTimeout(() => {
+          location.replace(url);
+        }, AUTO_REDIRECT_DELAY_MS);
+
+      } catch (e) {
+        statusEl.className = "err";
+        statusEl.textContent = "Ошибка: " + (e && e.message ? e.message : String(e));
+        setLink("");
+        updatedEl.textContent = "";
+      }
+    }
+
+    openBtn.addEventListener("click", () => {
+      if (linkEl.href && linkEl.href !== "#") window.open(linkEl.href, "_blank", "noreferrer");
+    });
+
+    refreshBtn.addEventListener("click", () => load());
+
+    // start
+    load();
+  </script>
+</body>
+</html>
